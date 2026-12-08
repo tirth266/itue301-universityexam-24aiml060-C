@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect } from "react";
 
 const AuthContext = createContext(null);
 
@@ -12,11 +12,25 @@ export function AuthProvider({ children }) {
     const storedToken = localStorage.getItem("token");
     const storedUser = localStorage.getItem("user");
     const storedRole = localStorage.getItem("role");
+
+    let parsedUser = null;
+    if (storedUser) {
+      try {
+        parsedUser = JSON.parse(storedUser);
+      } catch {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        localStorage.removeItem("role");
+        setReady(true);
+        return;
+      }
+    }
+
     if (storedToken) {
       setToken(storedToken);
     }
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
+    if (parsedUser !== null) {
+      setUser(parsedUser);
     }
     if (storedRole) {
       setRole(storedRole);
@@ -25,12 +39,28 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = (tokenValue, userValue, roleValue) => {
-    setToken(tokenValue);
-    setUser(userValue);
-    setRole(roleValue);
-    localStorage.setItem("token", tokenValue);
-    localStorage.setItem("user", JSON.stringify(userValue));
-    localStorage.setItem("role", roleValue);
+    const resolvedRole = roleValue || userValue?.role || null;
+    setToken(tokenValue || null);
+    setUser(userValue ?? null);
+    setRole(resolvedRole);
+
+    if (tokenValue) {
+      localStorage.setItem("token", tokenValue);
+    } else {
+      localStorage.removeItem("token");
+    }
+
+    if (userValue !== undefined && userValue !== null) {
+      localStorage.setItem("user", JSON.stringify(userValue));
+    } else {
+      localStorage.removeItem("user");
+    }
+
+    if (resolvedRole) {
+      localStorage.setItem("role", resolvedRole);
+    } else {
+      localStorage.removeItem("role");
+    }
   };
 
   const logout = () => {

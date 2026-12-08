@@ -1,7 +1,10 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import AppointmentCard from "../components/AppointmentCard";
+import { apiFetch } from "../utils/api";
+import "../styles/appointments.css";
+import "../styles/components.css";
 
 export default function MyAppointmentsPage() {
   const { token, logout } = useAuth();
@@ -17,23 +20,24 @@ export default function MyAppointmentsPage() {
     setLoading(true);
     setError("");
 
-    fetch(`${import.meta.env.VITE_API_URL}/api/v1/appointments/my`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401) {
+    apiFetch(
+      "/api/v1/appointments/my",
+      {},
+      {
+        onUnauthorized: () => {
           logout();
           navigate("/");
-          return;
-        }
-        if (!res.ok) {
-          throw new Error("Unable to load your appointments. Please try again.");
-        }
-        return res.json();
-      })
+        },
+      }
+    )
       .then((data) => {
         if (cancelled) return;
-        setAppointments(data.appointments || data || []);
+        const list = Array.isArray(data?.appointments)
+          ? data.appointments
+          : Array.isArray(data)
+            ? data
+            : [];
+        setAppointments(list);
         setLoading(false);
       })
       .catch((err) => {
@@ -53,66 +57,152 @@ export default function MyAppointmentsPage() {
     return statusMatch && typeMatch;
   });
 
+  const totalCount = appointments.length;
+  const bookedCount = appointments.filter((a) => a.status === "booked").length;
+  const completedCount = appointments.filter((a) => a.status === "completed").length;
+  const cancelledCount = appointments.filter((a) => a.status === "cancelled").length;
+
   const handleCancel = async (id) => {
+    if (!window.confirm("Are you sure you want to cancel this appointment?")) {
+      return;
+    }
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/appointments/${id}/cancel`, {
-        method: "PATCH",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.message || "Cancellation failed");
-        return;
-      }
-      setAppointments((prev) =>
-        prev.map((a) => (String(a._id) === id || String(a.id) === id ? { ...a, ...data.appointment } : a))
+      const data = await apiFetch(
+        `/api/v1/appointments/${id}/cancel`,
+        { method: "PATCH" },
+        {
+          onUnauthorized: () => {
+            logout();
+            navigate("/");
+          },
+        }
       );
+      setAppointments((prev) =>
+        prev.map((a) =>
+          String(a._id || a.id) === String(id)
+            ? { ...a, ...(data.appointment || { status: "cancelled" }) }
+            : a
+        )
+      );
+      setError("");
     } catch (err) {
-      setError("Cancellation failed. Please try again.");
+      setError(err.message || "Cancellation failed. Please try again.");
     }
   };
 
-  if (loading) return <div className="loading">Loading your appointments…</div>;
-  if (error) return <div className="error-message">{error}</div>;
-
-  return (
-    <div className="page">
-      <h2>My Appointments</h2>
-      <div className="filters">
-        <div className="filter-group">
-          <label>Status</label>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="All">All</option>
-            <option value="booked">booked</option>
-            <option value="checked-in">checked-in</option>
-            <option value="in-consultation">in-consultation</option>
-            <option value="completed">completed</option>
-            <option value="cancelled">cancelled</option>
-          </select>
+  if (loading) {
+    return (
+      <div className="appointments-page">
+        <div className="appointments-header">
+          <h1 className="appointments-title">My Appointments</h1>
+          <p className="appointments-subtitle">Track and manage your upcoming visits.</p>
         </div>
-        <div className="filter-group">
-          <label>Visit Type</label>
-          <select value={visitTypeFilter} onChange={(e) => setVisitTypeFilter(e.target.value)}>
-            <option value="All">All</option>
-            <option value="in-person">in-person</option>
-            <option value="video">video</option>
-          </select>
+        <div className="loading-container">
+          <div className="spinner" />
+          <p className="text-secondary mt-4">Loading your appointments…</p>
         </div>
       </div>
-      {filtered.length === 0 && <p>No appointments found.</p>}
-      {filtered.map((a) => (
-        <AppointmentCard
-          key={a._id || a.id}
-          appointmentNo={a.appointmentNo || a._id || a.id}
-          doctorName={a.doctorName || (a.doctor && a.doctor.name) || "Doctor"}
-          date={a.date}
-          timeSlot={a.timeSlot}
-          visitType={a.visitType}
-          status={a.status}
-          fee={a.fee}
-          onCancel={handleCancel}
-        />
-      ))}
+    );
+  }
+
+  return (
+    <div className="appointments-page">
+      <div className="appointments-header">
+        <h1 className="appointments-title">My Appointments</h1>
+        <p className="appointments-subtitle">
+          Track and manage your upcoming healthcare visits.
+        </p>
+      </div>
+
+      <div className="summary-grid">
+        <div className="summary-card primary">
+          <span className="summary-number">{totalCount}</span>
+          <span className="summary-label">Total Appointments</span>
+        </div>
+        <div className="summary-card">
+          <span className="summary-number">{bookedCount}</span>
+          <span className="summary-label">Upcoming</span>
+        </div>
+        <div className="summary-card">
+          <span className="summary-number">{completedCount}</span>
+          <span className="summary-label">Completed</span>
+        </div>
+        <div className="summary-card">
+          <span className="summary-number">{cancelledCount}</span>
+          <span className="summary-label">Cancelled</span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="filters-card">
+        <div className="filters-row">
+          <div className="filter-group">
+            <label className="field-label">Status</label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="select"
+            >
+              <option value="All">All Statuses</option>
+              <option value="booked">Booked</option>
+              <option value="checked-in">Checked-in</option>
+              <option value="in-consultation">In Consultation</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div className="filter-group">
+            <label className="field-label">Visit Type</label>
+            <select
+              value={visitTypeFilter}
+              onChange={(e) => setVisitTypeFilter(e.target.value)}
+              className="select"
+            >
+              <option value="All">All Types</option>
+              <option value="in-person">In-person</option>
+              <option value="video">Video</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="empty-state">
+          <div className="empty-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="13" r="8" />
+              <polyline points="12 5 12 11 16 15" />
+            </svg>
+          </div>
+          <h2 className="empty-title">No Appointments Found</h2>
+          <p className="empty-subtitle">
+            You don&apos;t have any appointments matching your filters. Book a new
+            appointment to get started.
+          </p>
+        </div>
+      ) : (
+        <div className="appointments-list">
+          {filtered.map((a) => (
+            <AppointmentCard
+              key={a._id || a.id}
+              id={a._id || a.id}
+              appointmentNo={a.appointmentNo || a._id || a.id}
+              doctorName={a.doctorName || (a.doctor && a.doctor.name) || "Doctor"}
+              date={a.date}
+              timeSlot={a.timeSlot}
+              visitType={a.visitType}
+              status={a.status}
+              fee={a.fee}
+              onCancel={handleCancel}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,8 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
+import { apiFetch } from "../utils/api";
+import "../styles/booking.css";
 
 const TIME_SLOTS = [
   "09:00",
@@ -15,8 +18,10 @@ const TIME_SLOTS = [
 const VISIT_TYPES = ["in-person", "video"];
 
 export default function BookAppointmentPage() {
-  const { token } = useAuth();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
   const [doctors, setDoctors] = useState([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
   const [doctorId, setDoctorId] = useState("");
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
@@ -27,10 +32,28 @@ export default function BookAppointmentPage() {
   const [appointmentNo, setAppointmentNo] = useState(null);
 
   useEffect(() => {
-    fetch(`${import.meta.env.VITE_API_URL}/api/v1/doctors`)
-      .then((res) => res.json())
-      .then((data) => setDoctors(data.doctors || data || []))
-      .catch(() => setError("Unable to load doctors. Please try again."));
+    let cancelled = false;
+    setDoctorsLoading(true);
+    apiFetch("/api/v1/doctors", { skipAuth: true })
+      .then((data) => {
+        if (cancelled) return;
+        const list = Array.isArray(data?.doctors)
+          ? data.doctors
+          : Array.isArray(data)
+            ? data
+            : [];
+        setDoctors(list);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.message || "Unable to load doctors. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setDoctorsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const selectedDoctor = doctors.find((d) => String(d._id) === doctorId) || doctors.find((d) => String(d.id) === doctorId);
@@ -48,87 +71,204 @@ export default function BookAppointmentPage() {
     setAppointmentNo(null);
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/appointments`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const data = await apiFetch(
+        "/api/v1/appointments",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            doctorId,
+            date,
+            timeSlot,
+            visitType,
+          }),
         },
-        body: JSON.stringify({
-          doctorId,
-          date,
-          timeSlot,
-          visitType,
-          fee,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.message || "Failed to book appointment");
-        setLoading(false);
-        return;
-      }
+        {
+          onUnauthorized: () => {
+            logout();
+            navigate("/");
+          },
+        }
+      );
 
       setSuccess(data.message || "Appointment booked successfully");
       setAppointmentNo(data.appointmentNo || data.appointment?.appointmentNo || null);
       setLoading(false);
     } catch (err) {
-      setError("An error occurred while booking the appointment");
+      setError(err.message || "An error occurred while booking the appointment");
       setLoading(false);
     }
   };
 
+  const isFormValid = Boolean(doctorId && date && timeSlot);
+
   return (
-    <div className="page">
-      <h2>Book Appointment</h2>
-      {error && <div className="error-message">{error}</div>}
-      {success && <div className="success-message">{success} {appointmentNo ? `(Appointment #${appointmentNo})` : ""}</div>}
-      <form onSubmit={handleSubmit} className="book-form">
-        <div className="form-group">
-          <label htmlFor="doctor">Doctor</label>
-          <select id="doctor" required value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-            <option value="">Select a doctor</option>
-            {doctors.map((d) => (
-              <option key={d._id || d.id} value={d._id || d.id}>
-                {d.name} - ₹{d.consultationFee}
+    <div className="booking-page">
+      <div className="booking-card">
+        <div className="booking-header">
+          <h1 className="booking-title">Book Your Appointment</h1>
+          <p className="booking-subtitle">
+            Select a doctor, choose your preferred time, and confirm your visit.
+          </p>
+        </div>
+
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="alert alert-success" role="alert">
+            {success} {appointmentNo ? `(Appointment #${appointmentNo})` : ""}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="book-form">
+          <div className="doctor-select-group">
+            <label className="field-label">Select Doctor</label>
+            <select
+              id="doctor"
+              className="select"
+              required
+              disabled={doctorsLoading}
+              value={doctorId}
+              onChange={(e) => setDoctorId(e.target.value)}
+            >
+              <option value="">
+                {doctorsLoading ? "Loading doctors…" : "Choose a doctor"}
               </option>
-            ))}
-          </select>
-        </div>
-        <div className="form-group">
-          <label htmlFor="date">Date</label>
-          <input id="date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div className="form-group">
-          <label htmlFor="timeSlot">Time Slot</label>
-          <select id="timeSlot" required value={timeSlot} onChange={(e) => setTimeSlot(e.target.value)}>
-            <option value="">Select a time slot</option>
-            {TIME_SLOTS.map((slot) => (
-              <option key={slot} value={slot}>
-                {slot}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="form-group">
-          <label htmlFor="visitType">Visit Type</label>
-          <select id="visitType" required value={visitType} onChange={(e) => setVisitType(e.target.value)}>
-            {VISIT_TYPES.map((vt) => (
-              <option key={vt} value={vt}>
-                {vt}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="form-group fee-display">
-          <strong>Payable fee: ₹{fee}</strong>
-        </div>
-        <button type="submit" className="btn-primary" disabled={loading}>
-          {loading ? "Booking…" : "Book Appointment"}
-        </button>
-      </form>
+              {doctors.map((d) => (
+                <option
+                  key={d._id || d.id}
+                  value={d._id || d.id}
+                  disabled={!d.isAvailable}
+                >
+                  {d.name} — {d.specialization || "General Practice"}
+                  {!d.isAvailable ? " (Unavailable)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-row">
+            <div className="field-group">
+              <label className="field-label">Date</label>
+              <input
+                id="date"
+                type="date"
+                className="input"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                min={new Date().toLocaleDateString("en-CA")}
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">Time Slot</label>
+              <div className="time-slots">
+                {TIME_SLOTS.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    className={`time-slot ${timeSlot === slot ? "selected" : ""} ${!date ? "disabled" : ""}`}
+                    onClick={() => date && setTimeSlot(slot)}
+                    disabled={!date}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+              {!date && (
+                <p className="text-sm text-secondary">
+                  Please select a date first to view available time slots.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">Visit Type</label>
+            <div className="visit-type-group">
+              <button
+                type="button"
+                className={`visit-type-btn ${visitType === "in-person" ? "active" : ""}`}
+                onClick={() => setVisitType("in-person")}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6, verticalAlign: "-1px" }}>
+                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                  <polyline points="9 22 9 12 15 12 15 22" />
+                </svg>
+                In-person
+              </button>
+              <button
+                type="button"
+                className={`visit-type-btn ${visitType === "video" ? "active" : ""}`}
+                onClick={() => setVisitType("video")}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 6, verticalAlign: "-1px" }}>
+                  <polygon points="23 7 16 12 23 17 23 7" />
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                </svg>
+                Video Consultation
+              </button>
+            </div>
+          </div>
+
+          <div className="fee-summary">
+            <div className="fee-row">
+              <span>Consultation fee</span>
+              <span>
+                ₹{selectedDoctor ? selectedDoctor.consultationFee : 0}
+              </span>
+            </div>
+            {visitType === "video" && (
+              <div className="fee-row">
+                <span>Video consultation discount (20%)</span>
+                <span>- ₹{selectedDoctor ? Math.round(selectedDoctor.consultationFee * 0.2) : 0}</span>
+              </div>
+            )}
+            <div className="fee-row total">
+              <span>Payable</span>
+              <span>₹{fee}</span>
+            </div>
+          </div>
+
+          <div className="booking-summary">
+            <h3 className="summary-title">Booking Summary</h3>
+            <div className="summary-item">
+              <span className="summary-label">Doctor</span>
+              <span className="summary-value">
+                {selectedDoctor ? selectedDoctor.name : "—"}
+              </span>
+            </div>
+            <div className="summary-item">
+              <span className="summary-label">Date</span>
+              <span className="summary-value">{date || "—"}</span>
+            </div>
+            <div className="summary-item">
+              <span className="summary-label">Time</span>
+              <span className="summary-value">{timeSlot || "—"}</span>
+            </div>
+            <div className="summary-item">
+              <span className="summary-label">Visit Type</span>
+              <span className="summary-value">
+                {visitType === "video" ? "Video Consultation" : "In-person"}
+              </span>
+            </div>
+            <div className="summary-item">
+              <span className="summary-label">Fee</span>
+              <span className="summary-value">₹{fee}</span>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-full"
+            disabled={loading || !isFormValid}
+          >
+            {loading ? "Confirming…" : "Confirm Appointment"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
