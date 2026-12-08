@@ -1,5 +1,5 @@
-import { Suspense, lazy } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import React, { Suspense, lazy } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import NavBar from "./components/NavBar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -20,7 +20,7 @@ function App() {
             <Route
               path="/book"
               element={
-                <ProtectedRoute allowedRoles={["patient", "doctor"]}>
+                <ProtectedRoute allowedRoles={["patient"]}>
                   <BookAppointmentPage />
                 </ProtectedRoute>
               }
@@ -28,7 +28,7 @@ function App() {
             <Route
               path="/my-appointments"
               element={
-                <ProtectedRoute allowedRoles={["patient", "doctor"]}>
+                <ProtectedRoute allowedRoles={["patient"]}>
                   <MyAppointmentsPage />
                 </ProtectedRoute>
               }
@@ -43,6 +43,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
       </BrowserRouter>
