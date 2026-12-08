@@ -11,11 +11,21 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   }
 
   if (!token) {
-    return <Navigate to="/" replace state={{ from: location }} />;
+    const targetRole = allowedRoles?.[0];
+    const loginPath =
+      targetRole === "doctor" ? "/doctor" : targetRole === "admin" ? "/admin" : "/patient";
+    return <Navigate to={loginPath} replace state={{ from: location }} />;
   }
 
   if (allowedRoles && !allowedRoles.includes(role)) {
-    const fallback = role === "doctor" ? "/doctor" : role === "patient" ? "/book" : "/";
+    const fallback =
+      role === "doctor"
+        ? "/doctor/dashboard"
+        : role === "admin"
+          ? "/admin/dashboard"
+          : role === "patient"
+            ? "/book"
+            : "/patient";
     return <Navigate to={fallback} replace />;
   }
 

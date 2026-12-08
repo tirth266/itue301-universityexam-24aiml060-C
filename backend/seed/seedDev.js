@@ -34,7 +34,7 @@ const run = async () => {
   await connectDB();
 
   const session = await mongoose.startSession();
-  session.withTransaction(async () => {
+  await session.withTransaction(async () => {
     for (const account of DEV_ACCOUNTS) {
       const existingUser = await User.findOne({ email: account.email }).session(session);
       if (existingUser) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../utils/api";
@@ -27,6 +27,7 @@ export default function BookAppointmentPage() {
   const [timeSlot, setTimeSlot] = useState("");
   const [visitType, setVisitType] = useState("in-person");
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [appointmentNo, setAppointmentNo] = useState(null);
@@ -65,6 +66,8 @@ export default function BookAppointmentPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current || loading) return;
+    submittingRef.current = true;
     setLoading(true);
     setError("");
     setSuccess("");
@@ -92,9 +95,14 @@ export default function BookAppointmentPage() {
 
       setSuccess(data.message || "Appointment booked successfully");
       setAppointmentNo(data.appointmentNo || data.appointment?.appointmentNo || null);
-      setLoading(false);
     } catch (err) {
-      setError(err.message || "An error occurred while booking the appointment");
+      if (err.status === 409) {
+        setError("This doctor is already booked for this time slot. Please select another available slot.");
+      } else {
+        setError(err.message || "An error occurred while booking the appointment");
+      }
+    } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

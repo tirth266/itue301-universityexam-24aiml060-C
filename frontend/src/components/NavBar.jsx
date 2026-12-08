@@ -18,12 +18,18 @@ export default function NavBar() {
 
   const isActive = (path) => location.pathname === path;
 
-  const navLinks = [
-    { path: "/", label: "Home" },
-    { path: "/book", label: "Book Appointment", roles: ["patient"] },
-    { path: "/my-appointments", label: "My Appointments", roles: ["patient"] },
-    { path: "/doctor", label: "Doctor Panel", roles: ["doctor"] },
-  ];
+  const navLinks = token
+    ? [
+        { path: "/book", label: "Book Appointment", roles: ["patient"] },
+        { path: "/my-appointments", label: "My Appointments", roles: ["patient"] },
+        { path: "/doctor/dashboard", label: "Doctor Dashboard", roles: ["doctor"] },
+        { path: "/admin/dashboard", label: "Admin Dashboard", roles: ["admin"] },
+      ]
+    : [
+        { path: "/patient", label: "Patient Portal" },
+        { path: "/doctor", label: "Doctor Portal" },
+        { path: "/admin", label: "Admin Portal" },
+      ];
 
   const [mobileOpen, setMobileOpen] = React.useState(false);
 

@@ -18,7 +18,31 @@ const EyeOffIcon = ({ size = 16, fill = "currentColor" }) => (
   </svg>
 );
 
-export default function LoginPage() {
+const DASHBOARD_BY_ROLE = {
+  patient: "/book",
+  doctor: "/doctor/dashboard",
+  admin: "/admin/dashboard",
+};
+
+const PORTAL_META = {
+  patient: {
+    badge: "Patient Portal",
+    title: "Patient Sign In",
+    subtitle: "Book appointments, view upcoming visits, and manage your consultations.",
+  },
+  doctor: {
+    badge: "Doctor Portal",
+    title: "Doctor Sign In",
+    subtitle: "Manage your assigned appointments, update visit statuses, and control availability.",
+  },
+  admin: {
+    badge: "Admin Portal",
+    title: "Admin Sign In",
+    subtitle: "Monitor clinic-wide statistics, appointments, doctors, and user accounts.",
+  },
+};
+
+export default function LoginPage({ portalRole = "patient" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -27,6 +51,7 @@ export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const meta = PORTAL_META[portalRole] || PORTAL_META.patient;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,14 +66,21 @@ export default function LoginPage() {
       });
 
       const resolvedRole = data.user?.role || data.role || null;
+      if (resolvedRole !== portalRole) {
+        setError("This account does not have access to this portal.");
+        setLoading(false);
+        return;
+      }
+
       login(data.token, data.user, resolvedRole);
 
       const fromPath = location.state?.from?.pathname;
       const allowedByRole = {
-        doctor: ["/doctor"],
+        doctor: ["/doctor/dashboard"],
         patient: ["/book", "/my-appointments"],
+        admin: ["/admin/dashboard"],
       };
-      const defaultPath = resolvedRole === "doctor" ? "/doctor" : "/book";
+      const defaultPath = DASHBOARD_BY_ROLE[resolvedRole] || "/book";
       const targetPath =
         fromPath && allowedByRole[resolvedRole]?.includes(fromPath)
           ? fromPath
@@ -56,7 +88,11 @@ export default function LoginPage() {
 
       navigate(targetPath, { replace: true });
     } catch (err) {
-      setError(err.message || "Login failed");
+      if (err.status === 401) {
+        setError("Invalid email or password. Please check your credentials and try again.");
+      } else {
+        setError(err.message || "Login failed");
+      }
       setLoading(false);
     }
   };
@@ -93,11 +129,12 @@ export default function LoginPage() {
               </svg>
             </div>
             <h2 className="auth-brand-title">MediSlot</h2>
-            <p className="auth-brand-subtitle">Clinic Appointment Booking</p>
+            <p className="auth-brand-subtitle">{meta.badge}</p>
           </div>
 
           <form onSubmit={handleSubmit} className="auth-form">
-            <h2>Welcome Back</h2>
+            <h2>{meta.title}</h2>
+            <p style={{ fontSize: "0.875rem", color: "#64748b", marginBottom: "1rem" }}>{meta.subtitle}</p>
             <p>Sign in to manage your healthcare appointments.</p>
 
             {error && (
