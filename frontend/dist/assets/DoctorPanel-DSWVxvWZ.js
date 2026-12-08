@@ -1,1 +1,0 @@
-function e(){return React.createElement("div",{className:"page"},React.createElement("h2",null,"Doctor Panel"),React.createElement("div",{className:"placeholder"},React.createElement("p",null,"Appointment status updates will be managed here.")))}export{e as default};
