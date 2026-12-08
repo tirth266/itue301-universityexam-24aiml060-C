@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true },
     phone: { type: String, trim: true },
-    role: { type: String, enum: ["patient", "doctor"], default: "patient" },
+    role: { type: String, enum: ["patient", "doctor", "admin"], default: "patient" },
   },
   { timestamps: true }
 );

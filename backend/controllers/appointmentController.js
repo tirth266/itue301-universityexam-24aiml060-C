@@ -84,6 +84,34 @@ exports.getMyAppointments = async (req, res, next) => {
         id: a._id,
         appointmentNo: a.appointmentNo,
         doctorName: a.doctorId ? a.doctorId.name : "Unknown Doctor",
+        doctor: a.doctorId ? { name: a.doctorId.name } : null,
+        date: a.date,
+        timeSlot: a.timeSlot,
+        visitType: a.visitType,
+        status: a.status,
+        fee: a.fee,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getAppointments = async (req, res, next) => {
+  try {
+    const appointments = await Appointment.find()
+      .populate("patientId", "name email")
+      .populate("doctorId", "name specialization consultationFee")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      appointments: appointments.map((a) => ({
+        id: a._id,
+        appointmentNo: a.appointmentNo,
+        patientName: a.patientId ? a.patientId.name : "Unknown Patient",
+        doctorName: a.doctorId ? a.doctorId.name : "Unknown Doctor",
+        doctor: a.doctorId ? { name: a.doctorId.name } : null,
         date: a.date,
         timeSlot: a.timeSlot,
         visitType: a.visitType,
